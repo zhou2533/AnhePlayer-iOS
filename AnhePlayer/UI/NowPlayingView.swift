@@ -576,13 +576,14 @@ struct PlaybackModeMenu: View {
 
 private struct SleepTimerMenu: View {
     @EnvironmentObject private var player: Player
-    @State private var showChoices = false
+    @State private var showSheet = false
+    @State private var customMinutes = 30.0
     private let minutes = [1, 10, 15, 30, 45, 60, 90]
 
     var body: some View {
         Button {
             if player.sleepTimer != nil { player.cancelSleepTimer() }
-            else { showChoices = true }
+            else { showSheet = true }
         } label: {
             Image(systemName: player.sleepTimer == nil ? "timer" : "timer.circle.fill")
                 .foregroundStyle(player.sleepTimer == nil ? Color.primary : AnheTheme.accent)
@@ -590,8 +591,76 @@ private struct SleepTimerMenu: View {
         }
         .buttonStyle(AnheIconButtonStyle())
         .accessibilityLabel(player.sleepTimer == nil ? "睡眠定时" : "取消睡眠定时")
-        .confirmationDialog("睡眠定时", isPresented: $showChoices, titleVisibility: .visible) { choices }
         .contextMenu { choices }
+        .sheet(isPresented: $showSheet) {
+            NavigationStack {
+                timerSheet
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭") { showSheet = false }
+                        }
+                    }
+            }
+            .preferredColorScheme(.dark)
+            .environment(\.colorScheme, .dark)
+            .tint(AnheTheme.accent)
+            .anheSheetStyle(detents: [.medium, .large])
+        }
+    }
+
+    private var timerSheet: some View {
+        List {
+            Section {
+                HStack {
+                    Text("\(Int(customMinutes)) 分钟后暂停")
+                        .font(AnheTypography.main.weight(.semibold)).monospacedDigit()
+                    Spacer(minLength: 8)
+                    Stepper("定时分钟数", value: $customMinutes, in: 1...120, step: 1)
+                        .labelsHidden()
+                        .accessibilityLabel("定时分钟数")
+                }
+                Slider(value: $customMinutes, in: 1...120, step: 1)
+                    .tint(AnheTheme.accent)
+                    .accessibilityLabel("定时分钟数")
+                    .accessibilityValue("\(Int(customMinutes)) 分钟")
+                Text("预计 \(endText(for: Int(customMinutes))) 暂停播放")
+                    .font(AnheTypography.sub).foregroundStyle(AnheTheme.subText)
+                Button("开始定时") {
+                    player.sleep(afterMinutes: Int(customMinutes))
+                    showSheet = false
+                }
+                .buttonStyle(AnheButtonStyle(kind: .primary))
+            } header: {
+                Text("按分钟定时")
+            }
+            Section("快速选择") {
+                ForEach(minutes, id: \.self) { value in
+                    Button("\(value) 分钟后暂停") {
+                        player.sleep(afterMinutes: value)
+                        showSheet = false
+                    }
+                }
+            }
+            if !player.isRadio {
+                Section {
+                    Button {
+                        player.sleepAfterCurrentTrack()
+                        showSheet = false
+                    } label: { Label("播完当前歌曲后暂停", systemImage: "music.note") }
+                    .disabled(!player.canSleepAfterTrack)
+                }
+            }
+        }
+        .anheSettingsListStyle()
+        .foregroundStyle(AnheTheme.text)
+        .navigationTitle("睡眠定时")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func endText(for minutes: Int) -> String {
+        let end = Date().addingTimeInterval(Double(minutes) * 60)
+        if Calendar.current.isDateInToday(end) { return end.formatted(date: .omitted, time: .shortened) }
+        return end.formatted(date: .abbreviated, time: .shortened)
     }
 
     @ViewBuilder private var choices: some View {

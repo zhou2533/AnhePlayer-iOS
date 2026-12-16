@@ -2,10 +2,28 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+private enum LocalSongSort: String, CaseIterable, Identifiable {
+    case added, title, artist, album, duration
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .added: return "默认顺序"
+        case .title: return "歌名"
+        case .artist: return "歌手"
+        case .album: return "专辑"
+        case .duration: return "时长"
+        }
+    }
+}
+
 struct LocalMusicView: View {
     @EnvironmentObject private var library: LocalMusic
     @EnvironmentObject private var player: Player
     @StateObject private var selection = TrackSelectionState()
+    @AppStorage("local-song-sort") private var sortRaw = LocalSongSort.added.rawValue
+    @AppStorage("local-song-sort-descending") private var sortDescending = false
     @State private var query = ""
     @State private var grouping: LocalSongGroup.Kind?
     @State private var selectedGroup: LocalSongGroup.ID?
@@ -22,15 +40,43 @@ struct LocalMusicView: View {
     @State private var showReport = false
 
     private var tracks: [Track] { library.songs.map(\.track) }
+    private var sortOption: LocalSongSort { LocalSongSort(rawValue: sortRaw) ?? .added }
     private var visibleSongs: [LocalSong] {
-        let songs = LocalSong.matching(query, in: library.songs)
+        let songs = ordered(LocalSong.matching(query, in: library.songs))
         guard let grouping else { return songs }
         guard let selectedGroup, selectedGroup.kind == grouping else { return [] }
         return songs.filter { selectedGroup.contains($0) }
     }
 
+    private func ordered(_ songs: [LocalSong]) -> [LocalSong] {
+        let option = sortOption
+        guard option != .added else { return sortDescending ? Array(songs.reversed()) : songs }
+        return songs.sorted { first, second in
+            let result: ComparisonResult
+            switch option {
+            case .added:
+                result = .orderedSame
+            case .title:
+                result = first.title.localizedStandardCompare(second.title)
+            case .artist:
+                result = first.artist.localizedStandardCompare(second.artist)
+            case .album:
+                result = first.album.localizedStandardCompare(second.album)
+            case .duration:
+                result = first.seconds == second.seconds ? .orderedSame
+                    : (first.seconds < second.seconds ? .orderedAscending : .orderedDescending)
+            }
+            if result == .orderedSame {
+                let title = first.title.localizedStandardCompare(second.title)
+                if title != .orderedSame { return title == .orderedAscending }
+                return first.id < second.id
+            }
+            return sortDescending ? result == .orderedDescending : result == .orderedAscending
+        }
+    }
+
     var body: some View {
-        let songs = LocalSong.matching(query, in: library.songs)
+        let songs = ordered(LocalSong.matching(query, in: library.songs))
         List {
             if library.busy {
                 HStack {
@@ -60,6 +106,23 @@ struct LocalMusicView: View {
                 } label: { Label(grouping?.rawValue ?? "本地歌曲", systemImage: "line.3.horizontal.decrease") }
                 Spacer()
                 Text("\(songs.count) 首").font(.subheadline).foregroundStyle(.secondary)
+                Menu {
+                    Picker("排序方式", selection: $sortRaw) {
+                        ForEach(LocalSongSort.allCases) { option in
+                            Text(option.title).tag(option.rawValue)
+                        }
+                    }
+                    Button {
+                        sortDescending.toggle()
+                    } label: {
+                        Label(sortDescending ? "改为升序" : "改为降序",
+                              systemImage: sortDescending ? "arrow.up" : "arrow.down")
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("排序方式")
+                .accessibilityValue("\(sortOption.title)，\(sortDescending ? "降序" : "升序")")
                 Button { player.playShuffled(visibleSongs.map(\.track)) } label: {
                     Image(systemName: "shuffle").frame(width: 48, height: 48)
                 }

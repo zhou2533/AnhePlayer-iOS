@@ -1,5 +1,21 @@
 import SwiftUI
 
+private enum DownloadSort: String, CaseIterable, Identifiable {
+    case savedAt, title, artist, duration, size
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .savedAt: return "最近下载"
+        case .title: return "歌名"
+        case .artist: return "歌手"
+        case .duration: return "时长"
+        case .size: return "大小"
+        }
+    }
+}
+
 struct OfflineDownloadsLinkLabel: View {
     @EnvironmentObject private var downloads: OfflineDownloads
 
@@ -19,11 +35,43 @@ struct OfflineDownloadsLinkLabel: View {
 struct OfflineDownloadsView: View {
     @EnvironmentObject private var downloads: OfflineDownloads
     @EnvironmentObject private var player: Player
+    @AppStorage("download-sort") private var sortRaw = DownloadSort.savedAt.rawValue
+    @AppStorage("download-sort-descending") private var sortDescending = true
     @State private var confirmRemove: OfflineDownloadFiles.Item?
     let createPlaylist: (Track) -> Void
 
+    private var sortOption: DownloadSort { DownloadSort(rawValue: sortRaw) ?? .savedAt }
+
+    private func ordered(_ items: [OfflineDownloadFiles.Item]) -> [OfflineDownloadFiles.Item] {
+        let option = sortOption
+        return items.sorted { first, second in
+            let result: ComparisonResult
+            switch option {
+            case .savedAt:
+                let a = first.record.savedAt, b = second.record.savedAt
+                result = a == b ? .orderedSame : (a < b ? .orderedAscending : .orderedDescending)
+            case .title:
+                result = first.record.track.title.localizedStandardCompare(second.record.track.title)
+            case .artist:
+                result = first.record.track.artist.localizedStandardCompare(second.record.track.artist)
+            case .duration:
+                let a = first.record.track.seconds, b = second.record.track.seconds
+                result = a == b ? .orderedSame : (a < b ? .orderedAscending : .orderedDescending)
+            case .size:
+                let a = first.storedBytes, b = second.storedBytes
+                result = a == b ? .orderedSame : (a < b ? .orderedAscending : .orderedDescending)
+            }
+            if result == .orderedSame {
+                let title = first.record.track.title.localizedStandardCompare(second.record.track.title)
+                if title != .orderedSame { return title == .orderedAscending }
+                return first.id < second.id
+            }
+            return sortDescending ? result == .orderedDescending : result == .orderedAscending
+        }
+    }
+
     var body: some View {
-        let items = downloads.items
+        let items = ordered(downloads.items)
         let tracks = items.filter(\.available).map(\.record.track)
         let bytes = items.reduce(Int64(0)) { $0 + $1.storedBytes }
         List {
@@ -89,8 +137,28 @@ struct OfflineDownloadsView: View {
         }
         .navigationTitle("下载管理")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: sortRaw) { _ in sortDescending = sortOption == .savedAt }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                if !downloads.items.isEmpty {
+                    Menu {
+                        Picker("排序方式", selection: $sortRaw) {
+                            ForEach(DownloadSort.allCases) { option in
+                                Text(option.title).tag(option.rawValue)
+                            }
+                        }
+                        Button {
+                            sortDescending.toggle()
+                        } label: {
+                            Label(sortDescending ? "改为升序" : "改为降序",
+                                  systemImage: sortDescending ? "arrow.up" : "arrow.down")
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                    }
+                    .accessibilityLabel("排序方式")
+                    .accessibilityValue("\(sortOption.title)，\(sortDescending ? "降序" : "升序")")
+                }
                 Button { Task { await downloads.reload(force: true) } } label: { Label("刷新离线下载", systemImage: "arrow.clockwise") }
                     .disabled(downloads.loading || downloads.job != nil)
             }

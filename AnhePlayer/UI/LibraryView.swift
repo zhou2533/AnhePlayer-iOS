@@ -708,6 +708,21 @@ struct TrackActions: View {
     }
 }
 
+private enum ListeningSort: String, CaseIterable, Identifiable {
+    case defaultOrder = "default", title, artist, duration
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .defaultOrder: return "默认顺序"
+        case .title: return "歌名"
+        case .artist: return "歌手"
+        case .duration: return "时长"
+        }
+    }
+}
+
 private struct ListeningCollectionView: View {
     private enum Removal {
         case all, selected(Set<String>)
@@ -724,12 +739,42 @@ private struct ListeningCollectionView: View {
     @EnvironmentObject private var listening: ListeningLibrary
     @EnvironmentObject private var playlists: LocalPlaylists
     @StateObject private var selection = TrackSelectionState()
+    @AppStorage("listening-sort") private var sortRaw = ListeningSort.defaultOrder.rawValue
+    @AppStorage("listening-sort-descending") private var sortDescending = false
     @State private var query = ""
     @State private var removal: Removal?
     let collection: ListeningCollection
     let createPlaylist: (Track) -> Void
 
-    private var tracks: [Track] { collection == .favorites ? listening.favorites : listening.recent.map(\.track) }
+    private var sortOption: ListeningSort { ListeningSort(rawValue: sortRaw) ?? .defaultOrder }
+    private var tracks: [Track] {
+        ordered(collection == .favorites ? listening.favorites : listening.recent.map(\.track))
+    }
+
+    private func ordered(_ tracks: [Track]) -> [Track] {
+        let option = sortOption
+        guard option != .defaultOrder else { return sortDescending ? Array(tracks.reversed()) : tracks }
+        return tracks.sorted { first, second in
+            let result: ComparisonResult
+            switch option {
+            case .defaultOrder:
+                result = .orderedSame
+            case .title:
+                result = first.title.localizedStandardCompare(second.title)
+            case .artist:
+                result = first.artist.localizedStandardCompare(second.artist)
+            case .duration:
+                result = first.seconds == second.seconds ? .orderedSame
+                    : (first.seconds < second.seconds ? .orderedAscending : .orderedDescending)
+            }
+            if result == .orderedSame {
+                let title = first.title.localizedStandardCompare(second.title)
+                if title != .orderedSame { return title == .orderedAscending }
+                return first.id < second.id
+            }
+            return sortDescending ? result == .orderedDescending : result == .orderedAscending
+        }
+    }
 
     var body: some View {
         let items = tracks
@@ -787,6 +832,7 @@ private struct ListeningCollectionView: View {
         .navigationTitle(collection.title)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "搜索歌名或歌手")
+        .onChange(of: sortRaw) { _ in sortDescending = false }
         .trackSelection(selection, tracks: items)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -796,7 +842,19 @@ private struct ListeningCollectionView: View {
                 } else if !items.isEmpty {
                     Menu {
                         Button("多选") { selection.begin() }
+                        Picker("排序方式", selection: $sortRaw) {
+                            ForEach(ListeningSort.allCases) { option in
+                                Text(option.title).tag(option.rawValue)
+                            }
+                        }
+                        Button {
+                            sortDescending.toggle()
+                        } label: {
+                            Label(sortDescending ? "改为升序" : "改为降序",
+                                  systemImage: sortDescending ? "arrow.up" : "arrow.down")
+                        }
                         if collection == .recent {
+                            Divider()
                             Button { removal = .all } label: { Label("清空最近播放", systemImage: "trash") }
                         }
                     } label: {

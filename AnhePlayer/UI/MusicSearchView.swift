@@ -142,6 +142,11 @@ struct MusicSearchView: View {
                             .frame(minHeight: 44)
                     }
                     .listRowBackground(AnheTheme.paper)
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button(role: .destructive) { removeHistory(value) } label: {
+                            Label("删除该记录", systemImage: "trash")
+                        }
+                    }
                 }
             } header: {
                 HStack {
@@ -254,6 +259,11 @@ struct MusicSearchView: View {
 
     private func play(_ results: [Track], from index: Int) {
         editing = false; player.play(results, from: index)
+    }
+
+    private func removeHistory(_ value: String) {
+        let updated = history.filter { $0 != value }
+        historyData = updated.isEmpty ? Data() : ((try? JSONEncoder().encode(updated)) ?? Data())
     }
 
     private func submit(recordHistory: Bool = true) {

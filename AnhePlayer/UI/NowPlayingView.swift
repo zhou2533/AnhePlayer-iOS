@@ -182,6 +182,7 @@ struct NowPlayingView: View {
     @State private var showQueue = false
     @State private var showAudioEffects = false
     @State private var showPlaybackLog = false
+    @State private var showVolume = false
     @State private var matchRequest: MatchRequest?
     @State private var lyricsChoice: Chosen<SongLyrics>?
     @State private var artworkChoice: Chosen<Data>?
@@ -235,6 +236,7 @@ struct NowPlayingView: View {
             .tint(AnheTheme.accent)
             .anheSheetStyle(detents: [.medium, .large])
         }
+        .sheet(isPresented: $showVolume) { volumeSheet }
         .sheet(item: $matchRequest) { request in
             SongMatchPicker(track: request.track, kind: request.kind) { material in
                 guard canMatch, player.currentEntry?.id == request.entryID else { return }
@@ -265,6 +267,45 @@ struct NowPlayingView: View {
 
     private func clearMatch() {
         matchRequest = nil; lyricsChoice = nil; artworkChoice = nil; draftPosition = nil
+    }
+
+    private var volumeSheet: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "speaker.fill").foregroundStyle(AnheTheme.subText).accessibilityHidden(true)
+                        Slider(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), in: 0...1)
+                            .tint(AnheTheme.accent)
+                            .accessibilityLabel("播放音量")
+                            .accessibilityValue("\(PlaybackVolume.percent(player.volume))%")
+                        Image(systemName: "speaker.wave.3.fill").foregroundStyle(AnheTheme.subText).accessibilityHidden(true)
+                    }
+                    HStack {
+                        Text("当前音量 \(PlaybackVolume.percent(player.volume))%")
+                            .font(AnheTypography.main.weight(.semibold)).monospacedDigit()
+                        Spacer()
+                        if player.volume < 0.999 {
+                            Button("恢复 100%") { player.setVolume(1) }
+                                .buttonStyle(AnheButtonStyle(kind: .plain))
+                        }
+                    }
+                } header: {
+                    Text("应用内播放音量")
+                } footer: {
+                    Text("只调整 AnhePlayer 的输出音量，不影响系统音量；与淡入淡出叠加生效。")
+                }
+            }
+            .anheSettingsListStyle()
+            .foregroundStyle(AnheTheme.text)
+            .navigationTitle("播放音量")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { PlayerSheetCloseButton { showVolume = false } } }
+        }
+        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, .dark)
+        .tint(AnheTheme.accent)
+        .anheSheetStyle(detents: [.medium])
     }
 
     private func openMatch(_ kind: SongMetadataMatcher.Kind, _ entry: Player.QueueEntry) {
@@ -498,6 +539,9 @@ struct NowPlayingView: View {
                             Label("移除应用副本", systemImage: "trash")
                         }.disabled(localMusic.busy)
                     }
+                }
+                Button { showVolume = true } label: {
+                    Label("播放音量 \(PlaybackVolume.percent(player.volume))%", systemImage: "speaker.wave.2")
                 }
                 Divider()
                 Button("收起播放器") { dismiss() }

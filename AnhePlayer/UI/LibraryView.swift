@@ -193,6 +193,8 @@ struct LibraryView: View {
     @AppStorage(AppStartPage.neteaseVisibilityKey) private var showNetease = true
     @AppStorage(AppStartPage.qqVisibilityKey) private var showQQ = false
     @AppStorage(AppStartPage.radioVisibilityKey) private var showRadio = true
+    @AppStorage(HistoryPreferences.pauseListenKey) private var pauseListenHistory = false
+    @AppStorage(HistoryPreferences.pauseSearchKey) private var pauseSearchHistory = false
 
     private var availableStartPages: [AppStartPage] {
         AppStartPage.allCases.filter { page in
@@ -231,6 +233,15 @@ struct LibraryView: View {
                     ForEach(availableStartPages) { page in Text(page.title).tag(page) }
                 }
                 shortcut(.extensions)
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            Section {
+                Toggle("暂停记录听歌历史", isOn: $pauseListenHistory)
+                Toggle("暂停记录搜索历史", isOn: $pauseSearchHistory)
+            } header: {
+                Text("隐私与历史")
+            } footer: {
+                Text("开启后只停止写入新的最近播放或搜索记录，不会删除已有记录、收藏或歌单。")
             }
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             Section("数据与诊断") {
@@ -546,6 +557,23 @@ struct PlaybackSettingsView: View {
                 Text("音频会话")
             } footer: {
                 Text("开启后，歌曲和电台可以与其他应用同时出声。锁屏仍可收听，但 AnhePlayer 的播放卡片可能不显示，耳机按键由系统分配。")
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            Section {
+                HStack(spacing: 12) {
+                    Image(systemName: "speaker.fill").foregroundStyle(AnheTheme.subText).accessibilityHidden(true)
+                    Slider(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), in: 0...1)
+                        .tint(AnheTheme.accent)
+                        .accessibilityLabel("播放音量")
+                        .accessibilityValue("\(PlaybackVolume.percent(player.volume))%")
+                    Text("\(PlaybackVolume.percent(player.volume))%")
+                        .font(.footnote.weight(.medium)).monospacedDigit()
+                        .frame(minWidth: 40, alignment: .trailing)
+                }
+            } header: {
+                Text("播放音量")
+            } footer: {
+                Text("只调整应用内播放音量，不影响系统音量；与淡入淡出叠加生效，重启后保留。")
             }
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             Section {

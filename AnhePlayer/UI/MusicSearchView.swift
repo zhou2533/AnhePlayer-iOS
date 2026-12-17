@@ -260,7 +260,7 @@ struct MusicSearchView: View {
         editing = false
         reset()
         guard !query.isEmpty else { return }
-        if recordHistory {
+        if recordHistory, !UserDefaults.standard.bool(forKey: HistoryPreferences.pauseSearchKey) {
             let value = String(query.prefix(160))
             let updated = [value] + history.filter { $0.localizedCaseInsensitiveCompare(value) != .orderedSame }
             historyData = (try? JSONEncoder().encode(Array(updated.prefix(12)))) ?? Data()

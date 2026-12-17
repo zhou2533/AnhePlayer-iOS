@@ -1,6 +1,11 @@
 import Combine
 import Foundation
 
+enum HistoryPreferences {
+    static let pauseListenKey = "pause-listen-history"
+    static let pauseSearchKey = "pause-search-history"
+}
+
 @MainActor
 final class ListeningLibrary: ObservableObject {
     struct RecentTrack: Codable, Identifiable {
@@ -103,6 +108,7 @@ final class ListeningLibrary: ObservableObject {
 
     func recordPlayback(_ track: Track, at date: Date = Date()) {
         guard track.source != "demo", !track.isRadio else { return }
+        guard !UserDefaults.standard.bool(forKey: HistoryPreferences.pauseListenKey) else { return }
         save {
             $0.recent.removeAll { $0.id == track.id }
             $0.recent.insert(RecentTrack(track: track, playedAt: date), at: 0)
